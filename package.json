@@ -1,8 +1,8 @@
 {
   "name": "dsh-3-features-screenshot",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "type": "module",
-  "description": "Capture any region of any monitor into the composer as an attachment, then read its text, translate it, or describe the picture — three things from one screenshot.",
+  "description": "Screenshot plugin for DeepSeek Harness (DSH): capture any region of any monitor into the composer, then read text (OCR), translate it, or describe the picture.",
   "license": "MIT",
   "author": "reiaaaaa (https://github.com/reiaaaaa)",
   "homepage": "https://github.com/reiaaaaa/dsh-3-features-screenshot#readme",
@@ -21,9 +21,13 @@
     "dsh",
     "dsh-plugin",
     "screenshot",
+    "screen-capture",
     "snip",
     "ocr",
-    "translate"
+    "translate",
+    "windows",
+    "macos",
+    "linux"
   ],
   "exports": {
     ".": "./index.js",
