@@ -2,6 +2,14 @@
 
 版本号遵循语义化版本；日期为发布当天（北京时间）。
 
+## 1.2.5 — 2026-12-15
+
+- 截图后先弹出预览卡片：点「插入输入框」后图片才进入输入框，也可重新截图或取消（来自 PR #2）。
+- 截图按钮旁的齿轮新增两个开关：「截图后先确认再插入」（默认开）与「截图时自动隐藏 DSH」（默认开，仅 Windows）。后者在 Windows 下会在选区前最小化 DSH 主窗口，选完或取消后恢复。
+- Windows 下把当前生效的截图快捷键注册为系统全局热键（`windows-hotkey.js`），DSH 最小化或隐藏到托盘后也能截图；双键和弦、未绑定快捷键及冲突绑定仍只保留窗口内快捷键。
+- 新增 `window-control.js`、`windows-hotkey.js`，`package.json` 的 `files` 同步加入这两个文件。
+- 宿主路由新增 `/api/dsh-shot.snip`（接受 `hide`）、`/api/dsh-shot.events`、`/api/dsh-shot.hotkey`；macOS / Linux 的截图路径不变。
+
 ## 1.2.4 — 2026-12-12
 
 - README 调整结构：中文说明提到最前面，英文说明保留在后；新增 Why this one、Quick start、FAQ 等小节。
