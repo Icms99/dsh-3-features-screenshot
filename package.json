@@ -39,6 +39,8 @@
     "index.js",
     "client.js",
     "windows-script.js",
+    "window-control.js",
+    "windows-hotkey.js",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
