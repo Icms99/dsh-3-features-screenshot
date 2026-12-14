@@ -9,34 +9,96 @@
  * can span every monitor; macOS and Linux use the platform's snipper.
  *
  * The browser half owns everything else: the composer attachment, the prompt
- * shortcuts, and the shortcut command.
+ * shortcuts, and the shortcut command. This half also keeps a system-wide
+ * Windows hotkey and a small notification channel so the same shortcut works
+ * while the desktop window is minimized.
  */
 import { execFile } from 'node:child_process'
 import { access, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { encodeWindowsScript, windowsScript } from './windows-script.js'
+import { encodeWindowScript, prepareWindowScript, restoreWindowScript } from './window-control.js'
+import { createWindowsHotkey } from './windows-hotkey.js'
 
 /** Exactly one snip route, absolute below /api; only the owner Peer may call it. */
 const ROUTE_PATH = '/api/dsh-shot.snip'
+/** Long-poll channel that carries global-hotkey presses to the open page. */
+const EVENTS_PATH = '/api/dsh-shot.events'
+/** Receives the effective shortcut binding so the global hotkey can follow it. */
+const HOTKEY_PATH = '/api/dsh-shot.hotkey'
 /** How long the user may take in the selection UI. */
 const SNIP_TIMEOUT_MS = 120_000
+/** How long one events long-poll may wait before the page asks again. */
+const EVENT_WAIT_MS = 25_000
+/** How many recent events stay available to a reconnecting page. */
+const EVENT_HISTORY = 50
 
 export const name = 'dsh-shot'
 export const inject = ['connection']
 
 /**
- * Register the snip route for this Host.
+ * Register the snip, event, and hotkey routes for this Host.
  * @param ctx - Host context carrying the Connection service.
  */
 export function apply(ctx) {
+  let sequence = 0
+  const events = []
+  const waiters = new Set()
+  let hotkeyStatus = { supported: process.platform === 'win32', active: false, error: null }
+
+  const jsonResponse = (value, status = 200) => new Response(JSON.stringify(value), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  })
+
+  const pushEvent = (type) => {
+    sequence += 1
+    events.push({ seq: sequence, type })
+    if (events.length > EVENT_HISTORY) events.shift()
+    for (const notify of [...waiters]) notify()
+  }
+
+  const waitForChange = (since, signal) => {
+    if (sequence > since) return Promise.resolve()
+    return new Promise((resolve) => {
+      let timer = null
+      const finish = () => {
+        waiters.delete(finish)
+        if (timer !== null) clearTimeout(timer)
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      waiters.add(finish)
+      timer = setTimeout(finish, EVENT_WAIT_MS)
+      signal.addEventListener('abort', finish, { once: true })
+      if (signal.aborted) finish()
+    })
+  }
+
+  const hotkey = createWindowsHotkey({
+    ownerPid: process.pid,
+    onTrigger: () => pushEvent('hotkey'),
+    onStatus: (next) => {
+      hotkeyStatus = { ...next }
+      for (const notify of [...waiters]) notify()
+    },
+  })
+
+  ctx.effect(() => () => {
+    hotkey.dispose()
+    for (const notify of [...waiters]) notify()
+    waiters.clear()
+  }, 'dsh-shot: hotkey and event waiters')
+
   ctx.effect(() => ctx.connection.fetch.register({
     path: ROUTE_PATH,
     methods: ['GET'],
     requestBody: 'buffered',
-    fetch: async () => {
+    fetch: async (request) => {
+      const hide = new URL(request.url).searchParams.get('hide') === '1'
       try {
-        const png = await snip()
+        const png = await snip({ hide })
         return new Response(png, {
           status: 200,
           headers: {
@@ -46,29 +108,104 @@ export function apply(ctx) {
           },
         })
       } catch (error) {
-        return new Response(JSON.stringify({ error: messageOf(error) }), {
-          status: 500,
-          headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-        })
+        return jsonResponse({ error: messageOf(error) }, 500)
       }
     },
   }), 'dsh-shot: snip route')
+
+  ctx.effect(() => ctx.connection.fetch.register({
+    path: EVENTS_PATH,
+    methods: ['GET'],
+    requestBody: 'buffered',
+    fetch: async (request) => {
+      const url = new URL(request.url)
+      const parsed = Number(url.searchParams.get('since'))
+      const since = Number.isFinite(parsed) && parsed >= 0 ? Math.trunc(parsed) : 0
+      if (sequence <= since) await waitForChange(since, request.signal)
+      return jsonResponse({
+        seq: sequence,
+        events: events.filter((event) => event.seq > since),
+        hotkey: hotkey.status(),
+      })
+    },
+  }), 'dsh-shot: events route')
+
+  ctx.effect(() => ctx.connection.fetch.register({
+    path: HOTKEY_PATH,
+    methods: ['POST'],
+    requestBody: 'buffered',
+    fetch: async (request) => {
+      let body
+      try { body = await request.json() } catch { return jsonResponse({ ok: false, error: 'invalid JSON body' }, 400) }
+      const binding = body !== null && typeof body === 'object' && 'binding' in body ? body.binding : null
+      const status = hotkey.setBinding(binding)
+      return jsonResponse({ ok: true, hotkey: status })
+    },
+  }), 'dsh-shot: hotkey route')
 }
 
 /**
  * Open the selection UI and read the picked PNG back.
+ * @param options - capture options.
  * @returns PNG bytes.
  */
-async function snip() {
+async function snip({ hide = false } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'dsh-shot-'))
   const destination = join(directory, 'shot.png')
+  let window = null
   try {
+    // Hide the app before the selection layer opens, then restore it after the
+    // picture has been taken so the confirmation card is visible again.
+    window = await prepareWindow(hide)
     await snipTo(destination)
     const bytes = await readFile(destination).catch(() => undefined)
     if (bytes === undefined || bytes.length === 0) throw new Error('the screen snip was cancelled')
     return bytes
   } finally {
+    if (window !== null) await restoreWindow(window)
     await rm(directory, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
+/**
+ * Find the parent window and optionally minimize it for the capture.
+ * @param hide - whether the window should be minimized while selecting.
+ * @returns window state to restore later, or null when unavailable.
+ */
+async function prepareWindow(hide) {
+  if (process.platform !== 'win32') return null
+  try {
+    const script = prepareWindowScript(process.ppid, hide)
+    const stdout = await run('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-STA',
+      '-EncodedCommand', encodeWindowScript(script),
+    ])
+    const line = String(stdout).split(/\r?\n/).map((value) => value.trim()).filter((value) => value !== '').at(-1) ?? ''
+    if (line === '' || line === 'NONE') return null
+    const [handleText, state, hidText] = line.split('|')
+    const handle = Number(handleText)
+    if (!Number.isFinite(handle) || handle === 0) return null
+    return { handle, state: state ?? 'normal', hid: hidText === 'True' || hidText === 'true' }
+  } catch (error) {
+    console.warn('[dsh-shot] could not hide the DSH window:', messageOf(error))
+    return null
+  }
+}
+
+/**
+ * Restore a window that was minimized (or was already minimized/hidden).
+ * @param window - state captured before the selection.
+ */
+async function restoreWindow(window) {
+  if (window.state === 'normal' && window.hid !== true) return
+  try {
+    const script = restoreWindowScript(window.handle)
+    await run('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-STA',
+      '-EncodedCommand', encodeWindowScript(script),
+    ])
+  } catch (error) {
+    console.warn('[dsh-shot] could not restore the DSH window:', messageOf(error))
   }
 }
 

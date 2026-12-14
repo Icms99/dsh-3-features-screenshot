@@ -8,9 +8,11 @@
 
 ## 中文说明
 
-在输入框左边点「截图」（或按 `Ctrl+Shift+S`），在屏幕上拖出一块区域，松手后这张图会作为附件出现在输入框里，等你发送。输入框正上方浮出的卡片可以一键填入「识别文字 / 翻译 / 描述内容」的提示词——只填提示词，不会自动发送。
+在输入框左边点「截图」（或按 `Ctrl+Shift+S`），在屏幕上拖出一块区域。松手后先弹出预览卡片，点「插入输入框」后这张图才会作为附件进入输入框；也可以重新截图或取消。输入框正上方浮出的卡片可以一键填入「识别文字 / 翻译 / 描述内容」的提示词——只填提示词，不会自动发送。
 
 - 覆盖所有显示器，选区之外屏幕只是变暗，不会冻结画面；`Esc` 或右键取消，90 秒不操作会自动关闭。
+- 截图按钮旁的齿轮打开「截图选项」：可切换「截图后先确认再插入」和「截图时自动隐藏 DSH」。前者默认开启；后者在 Windows 下会在选区前最小化 DSH，选完或取消后恢复。
+- Windows 下，当前生效的截图快捷键同时注册为系统全局快捷键，所以 DSH 最小化或隐藏到托盘后也能截图；双键和弦仍只在 DSH 窗口内生效。
 - 快捷键和其他 DSH 命令一样，在 **设置 → 快捷键** 里改。
 - 截图时如果助手还在回复，会先显示「正在插入截图…」，回复结束自动放进输入框；两分钟内放不进去会提示并放弃，不会重复插入。
 - 图片只用本机的临时文件转交，不会上传到任何第三方。
@@ -22,16 +24,18 @@
 
 **One screenshot, three answers — a screenshot plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH).**
 
-Drag any rectangle on any monitor and it lands in the composer as an image attachment, ready to send. Then ask the model to **read its text**, **translate it**, or **describe the picture** — the three things you usually want from a screenshot, one click each.
+Drag any rectangle on any monitor and a preview card shows it. Click **Insert into composer** to attach it, or **Retake** / **Discard** it. Then ask the model to **read its text**, **translate it**, or **describe the picture** — the three things you usually want from a screenshot, one click each.
 
 ### Why this one
 
 - **Any size, any monitor.** One borderless layer covers the whole virtual screen; the rectangle you drag is the only thing captured. The desktop keeps running behind a light veil — nothing is frozen, and nothing is grabbed behind your back when you click.
-- **Lands in the composer.** The PNG is inserted as a normal image attachment and waits for you to send it. Nothing is submitted automatically.
+- **Preview before insert.** A preview card offers **Insert into composer**, **Retake**, and **Discard**; nothing reaches the composer until you confirm. Turn confirmation off from the gear if you prefer the old one-step flow.
+- **Get DSH out of the way.** On Windows, the optional **Hide DSH while capturing** setting minimizes the main window before the selection layer opens and restores it afterwards.
+- **Global capture hotkey.** On Windows, the effective shortcut is also registered system-wide, so it still works while DSH is minimized or hidden to the tray. It follows **Settings → Shortcuts**; unbound shortcuts, conflicts, and two-key chords remain page-only.
 - **Three actions, zero auto-send.** A small card offers **Read text**, **Translate**, and **Describe**; each one only fills in the prompt. Edit it, or ignore the card and type your own question.
 - **Never duplicates, never drops.** If the composer refuses files while a reply is still streaming, the shot is held and retried until the composer accepts it (up to two minutes), then reported instead of pasted twice or silently lost.
-- **No extra runtime.** The Host half draws the selection in one PowerShell process on Windows and calls the platform's own snipper on macOS and Linux. No native module, no bundled binary, no screenshot service.
-- **Your own shortcut.** `Ctrl+Shift+S` (`⌘⇧S`) by default, rebound like any other DSH command in **Settings → Shortcuts**.
+- **No extra runtime.** The Host half draws the selection in one PowerShell process on Windows and calls the platform's own snipper on macOS and Linux. The optional window-control and global-hotkey helpers are also PowerShell; no native module, no bundled binary, no screenshot service.
+- **Your own shortcut.** `Ctrl+Shift+S` (`⌘⇧S`) by default, rebound like any other DSH command in **Settings → Shortcuts**; on Windows a single-chord binding also works while DSH is minimized.
 
 ### Install
 
@@ -61,12 +65,13 @@ Replace `web` with your host's own profile name if it is not `web`. Then quit an
 | Step | What happens |
 | --- | --- |
 | Click the screenshot button in the composer tool row (labeled **截图** in Chinese), or press `Ctrl+Shift+S` | A borderless selection layer covers every monitor |
-| Drag a rectangle and release | Only that rectangle is captured |
+| Drag a rectangle and release | Only that rectangle is captured; a preview card opens |
 | `Esc` or a right-click | Cancels; nothing is attached |
 | After 90 seconds without a pick | The overlay closes by itself |
-| The image appears in the composer | Plus a card with **Read text / Translate / Describe** |
+| **Insert into composer** | The image is attached, plus a card with **Read text / Translate / Describe** |
+| **Retake** / **Discard** | Opens the selection layer again / discards the shot |
 
-The three card actions only write a prompt; edit it and send when you like. If the composer already has a draft, the prompt is inserted at the cursor instead of replacing it.
+The gear beside the screenshot button toggles **Confirm before inserting** and **Hide DSH while capturing**; both are on by default. The three card actions only write a prompt; edit it and send when you like. If the composer already has a draft, the prompt is inserted at the cursor instead of replacing it.
 
 ### Features
 
@@ -76,6 +81,12 @@ The three card actions only write a prompt; edit it and send when you like. If t
 - The screen dims slightly but keeps updating while you drag; the selected area stays fully visible.
 - The clipboard is never touched on Windows.
 - The image only travels as a local temporary file and, if you send it, as part of your message — never to a third-party service.
+
+#### Preview, options, and global hotkey
+
+- **Confirm before inserting** (on by default): a preview card offers **Insert into composer**, **Retake**, and **Discard**; the image reaches the composer only after **Insert into composer**.
+- **Hide DSH while capturing** (on by default on Windows): the DSH main window is minimized before the selection layer opens and restored after the selection or cancel. Turn it off when you want to capture DSH itself.
+- **Global shortcut on Windows**: the effective screenshot binding is also registered with `RegisterHotKey`, so it still works while DSH is minimized or hidden to the tray. It follows **Settings → Shortcuts**. Unbound shortcuts, conflicting bindings, and two-key chords stay page-only; macOS and Linux keep the in-window shortcut only.
 
 #### Ask the model about it
 
@@ -96,7 +107,7 @@ The plugin registers one command instead of hard-coding a key, so the binding li
 3. Click the keycaps on the right, press the new combination, and confirm. `Esc` cancels; clearing the binding falls back to the default.
 4. It applies immediately: hover the composer button and the tooltip shows the keys now in effect.
 
-The default is `Ctrl+Shift+S` (`⌘⇧S` on macOS), checked against every other command for conflicts. Desktop and web keep separate bindings — desktop writes them to `keybindings.json` in the app's user data, web to the `dsh.keybindings.v1` browser key.
+The default is `Ctrl+Shift+S` (`⌘⇧S` on macOS), checked against every other command for conflicts. Desktop and web keep separate bindings — desktop writes them to `keybindings.json` in the app's user data, web to the `dsh.keybindings.v1` browser key. On Windows, a single-chord effective binding is also registered as a system-wide shortcut, so minimizing or hiding DSH does not stop it; changing the binding in **Settings → Shortcuts** updates both paths.
 
 ### Platforms
 
@@ -108,10 +119,10 @@ The default is `Ctrl+Shift+S` (`⌘⇧S` on macOS), checked against every other 
 
 ### How it works
 
-Two halves, no native code:
+Two halves, no bundled native module:
 
-- **Host** (`index.js` + `windows-script.js`) registers exactly one authenticated route, `GET /api/dsh-shot.snip`, on the DSH connection fetch registry. A call runs the selection once, reads the PNG, and answers with the bytes.
-- **Browser** (`client.js`) registers a trigger in `conversation.input.left` and the result card in `shell.overlay`, then hands the PNG to the composer by dispatching the same file-intake path a real paste uses. The shortcut is a `ctx.shortcuts` command, which is why rebinding comes for free.
+- **Host** (`index.js` + `windows-script.js` + `window-control.js` + `windows-hotkey.js`) registers three authenticated routes on the DSH connection fetch registry: `GET /api/dsh-shot.snip` runs the selection and answers with the PNG, `GET /api/dsh-shot.events` long-polls global-hotkey presses, and `POST /api/dsh-shot.hotkey` updates the effective shortcut binding. On Windows the Host also minimizes/restores the DSH main window and runs the `RegisterHotKey` helper.
+- **Browser** (`client.js`) registers the trigger in `conversation.input.left` and the cards in `shell.overlay`, previews the capture when confirmation is enabled, and then hands the PNG to the composer by dispatching the same file-intake path a real paste uses. The shortcut is a `ctx.shortcuts` command, which is why rebinding comes for free.
 
 The image never leaves the machine except as part of a message you send.
 
@@ -159,7 +170,7 @@ The full history, with a Chinese entry per release, lives in [CHANGELOG.md](CHAN
 
 - `client.js` is a `window.__ModuleLoader__` module; `index.js` is a plain ESM Cordis plugin. No build step, no dependencies.
 - `docs/DETAIL.md` is the page shown in the plugin's detail view; `locale/en.json` and `locale/zh.json` hold the metadata.
-- Editing `client.js` hot-reloads the running app within a few seconds. Editing `index.js` or `windows-script.js` needs an app restart.
+- Editing `client.js` hot-reloads the running app within a few seconds. Editing `index.js`, `window-control.js`, `windows-hotkey.js`, or `windows-script.js` needs an app restart.
 - The Windows script is generated: `windowsScript()` returns the PowerShell text, so the script can be parsed and checked without opening a capture.
 
 ## License

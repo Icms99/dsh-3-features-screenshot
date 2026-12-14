@@ -31,6 +31,14 @@ window.__ModuleLoader__.load({
     /** How long a toast stays. */
     const NOTICE_MS = 6000
 
+    /** Local preferences for the screenshot UI. */
+    const SETTINGS_KEY = 'dshShot.settings.v1'
+    const DEFAULT_SETTINGS = { autoHide: true, confirm: true }
+    /** Host channel that reports global-hotkey presses. */
+    const EVENTS_ENDPOINT = 'api/dsh-shot.events'
+    /** Host channel that receives the effective shortcut binding. */
+    const HOTKEY_ENDPOINT = 'api/dsh-shot.hotkey'
+
     const DICTIONARIES = {
       en: {
         'button.label': 'Screenshot',
@@ -43,6 +51,16 @@ window.__ModuleLoader__.load({
         'action.translate': 'Translate',
         'action.describe': 'Describe',
         'action.close': 'Dismiss',
+        'settings.open': 'Screenshot options',
+        'settings.title': 'Screenshot options',
+        'settings.autoHide': 'Hide DSH while capturing',
+        'settings.confirm': 'Confirm before inserting',
+        'settings.globalHotkeyActive': 'Global shortcut active — works while DSH is minimized',
+        'settings.globalHotkeyFailed': 'Global shortcut unavailable: {message}',
+        'preview.title': 'Screenshot ready to insert',
+        'preview.confirm': 'Insert into composer',
+        'preview.retake': 'Retake',
+        'preview.cancel': 'Discard',
         'prompt.text': 'Read the text in this screenshot and return it in reading order. Keep the original line breaks; do not translate.',
         'prompt.translate': 'Translate the text in this screenshot (original | translation, two columns side by side).',
         'prompt.describe': 'Describe what this screenshot shows.',
@@ -62,6 +80,16 @@ window.__ModuleLoader__.load({
         'action.translate': '翻译',
         'action.describe': '描述内容',
         'action.close': '关闭',
+        'settings.open': '截图选项',
+        'settings.title': '截图选项',
+        'settings.autoHide': '截图时自动隐藏 DSH',
+        'settings.confirm': '截图后先确认再插入',
+        'settings.globalHotkeyActive': '全局快捷键已生效，DSH 最小化时也能截图',
+        'settings.globalHotkeyFailed': '全局快捷键不可用：{message}',
+        'preview.title': '截图完成，确认后插入',
+        'preview.confirm': '插入输入框',
+        'preview.retake': '重新截图',
+        'preview.cancel': '取消',
         'prompt.text': '识别这张截图里的文字，按阅读顺序原样返回，保留原有换行，不要翻译。',
         'prompt.translate': '翻译这张图里的文字（原文 | 译文，两列并排）。',
         'prompt.describe': '描述这张截图的内容。',
@@ -91,6 +119,20 @@ window.__ModuleLoader__.load({
 .dsh-shot__close{flex:none;width:24px;height:24px;border:none;border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:16px;line-height:1;cursor:pointer}
 .dsh-shot__close:hover{background:var(--dsw-alias-bg-layer-2)}
 .dsh-shot__toast{position:fixed;left:50%;bottom:32px;transform:translateX(-50%);max-width:min(520px,calc(100vw - 32px));padding:9px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);font-size:12px;line-height:1.5;pointer-events:auto;box-shadow:0 12px 30px rgba(0,0,0,.28)}
+.dsh-shot__cluster{display:inline-flex;align-items:center;gap:4px}
+.dsh-shot__gear{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;padding:0;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);cursor:pointer}
+.dsh-shot__gear:hover:not(:disabled){background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
+.dsh-shot__gear:disabled{opacity:.5;cursor:default}
+.dsh-shot__scrim{position:fixed;inset:0;pointer-events:auto;background:transparent}
+.dsh-shot__settings{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);display:flex;flex-direction:column;gap:10px;width:min(300px,calc(100vw - 32px));padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);pointer-events:auto;box-shadow:0 14px 34px rgba(0,0,0,.3)}
+.dsh-shot__settings-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dsh-shot__option{display:flex;align-items:center;gap:8px;font-size:12px;line-height:1.4;cursor:pointer;color:var(--dsw-alias-label-primary)}
+.dsh-shot__option input{margin:0;accent-color:var(--dsw-alias-brand-primary)}
+.dsh-shot__status{font-size:11px;line-height:1.4;color:var(--dsw-alias-label-secondary)}
+.dsh-shot__status--error{color:var(--dsw-alias-state-warn-primary)}
+.dsh-shot__preview{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);display:flex;align-items:flex-end;gap:12px;max-width:min(560px,calc(100vw - 32px));padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);pointer-events:auto;box-shadow:0 14px 34px rgba(0,0,0,.3)}
+.dsh-shot__preview-img{flex:none;display:block;max-width:min(340px,55vw);max-height:220px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;object-fit:contain;background:var(--dsw-alias-bg-layer-2)}
+.dsh-shot__preview-body{display:flex;flex-direction:column;gap:10px;min-width:0}
 `
 
     /** Minimal external store: the controller lives outside React, both halves read it. */
@@ -210,6 +252,20 @@ window.__ModuleLoader__.load({
       h('path', { d: 'M4 8.5h2.6L8 6h8l1.4 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1Z' }),
       h('circle', { cx: 12, cy: 13, r: 3.4 }))
 
+    const SettingsIcon = () => h('svg', {
+      viewBox: '0 0 24 24',
+      width: 14,
+      height: 14,
+      fill: 'none',
+      stroke: 'currentColor',
+      strokeWidth: 1.7,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      'aria-hidden': 'true',
+    },
+      h('circle', { cx: 12, cy: 12, r: 3 }),
+      h('path', { d: 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z' }))
+
     return {
       inject: ['slots', 'locale'],
 
@@ -222,17 +278,72 @@ window.__ModuleLoader__.load({
 
         // ---------------------------------------------------------------- state
         const store = createStore({
-          phase: 'idle', // idle | snip | committing | attached
+          phase: 'idle', // idle | snip | preview | committing | attached
           thumb: null,
           notice: null,
+          settingsOpen: false,
         })
         const keycaps = createStore([])
+        const hotkeyStatus = createStore({ supported: false, active: false, error: null })
+
+        const readSettings = () => {
+          try {
+            const raw = window.localStorage.getItem(SETTINGS_KEY)
+            const parsed = raw === null ? null : JSON.parse(raw)
+            const value = parsed !== null && typeof parsed === 'object' ? parsed : {}
+            return {
+              autoHide: typeof value.autoHide === 'boolean' ? value.autoHide : DEFAULT_SETTINGS.autoHide,
+              confirm: typeof value.confirm === 'boolean' ? value.confirm : DEFAULT_SETTINGS.confirm,
+            }
+          } catch (error) {
+            return { ...DEFAULT_SETTINGS }
+          }
+        }
+        const settings = createStore(readSettings())
+        const saveSetting = (key, value) => {
+          const next = { ...settings.get(), [key]: value }
+          settings.set(next)
+          try {
+            window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(next))
+          } catch (error) {
+            /* storage unavailable: the option still applies for this page */
+          }
+        }
+        const receiveHotkeyStatus = (value) => {
+          if (value === null || typeof value !== 'object') return
+          hotkeyStatus.set({
+            supported: value.supported === true,
+            active: value.active === true,
+            error: typeof value.error === 'string' && value.error !== '' ? value.error : null,
+          })
+        }
+        let hotkeyBinding = null
+        let hotkeyBindingKnown = false
+        let lastHotkeyBindingKey = 'unset'
+        const syncHotkeyBinding = () => {
+          if (!hotkeyBindingKnown) return
+          const key = hotkeyBinding === null ? 'null' : JSON.stringify(hotkeyBinding)
+          if (key === lastHotkeyBindingKey) return
+          lastHotkeyBindingKey = key
+          fetch(HOTKEY_ENDPOINT, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ binding: hotkeyBinding }),
+          }).then(async (response) => {
+            if (!response.ok) throw new Error('hotkey route unavailable')
+            const data = await response.json().catch(() => null)
+            if (data !== null && typeof data === 'object') receiveHotkeyStatus(data.hotkey)
+          }).catch(() => {
+            if (lastHotkeyBindingKey === key) lastHotkeyBindingKey = 'unset'
+          })
+        }
 
         /** Every mounted composer, most recent last. */
         const consumers = new Set()
         let preferred = null
         let target = null
-        let generating = false
+        let pendingFile = null
         let thumbUrl = null
         let noticeTimer = null
         let dismissTimer = null
@@ -262,6 +373,7 @@ window.__ModuleLoader__.load({
           clearTimers()
           releaseThumb()
           target = null
+          pendingFile = null
           store.set({ phase: 'idle', thumb: null, notice: null })
         }
 
@@ -310,66 +422,110 @@ window.__ModuleLoader__.load({
         }
 
         // -------------------------------------------------------------- capture
-        /** Ask the Host for one screen snip and hand the result to the composer. */
-        const start = async (element) => {
-          const state = store.get()
-          if (state.phase === 'snip' || state.phase === 'committing') return
-          const consumer = pick(element)
-          if (consumer === null) {
-            notice(t('error.noComposer'))
-            return
+        /** Retry the composer paste until a thumbnail appears. */
+        const pasteFile = async (consumer, file) => {
+          const before = consumer.count()
+          let card = consumer.card() ?? document.querySelector(COMPOSER_CARD)
+          const beforeTiles = tileCount(card)
+          let accepted = false
+          let waited = 0
+          // The composer refuses files while a reply streams, so keep the image
+          // and retry until a thumbnail appears, instead of throwing the shot
+          // away or pasting it twice. Attachment ids lag the visual draft, so a
+          // rendered thumbnail is the only reliable admission signal.
+          while (!accepted && waited < PASTE_HOLD_MS) {
+            pasteInto(card, file)
+            accepted = await waitFor(
+              () => consumer.count() > before || tileCount(card) > beforeTiles,
+              PASTE_RETRY_MS,
+            )
+            if (accepted) break
+            waited += PASTE_RETRY_MS
+            card = consumer.card() ?? document.querySelector(COMPOSER_CARD)
+            store.set({ notice: t('state.waiting'), phase: 'committing' })
           }
-          if (generating) return
-          generating = true
-          clearTimers()
-          releaseThumb()
-          target = consumer
-          store.set({ phase: 'snip', thumb: null, notice: null })
-          try {
-            const response = await fetch(ENDPOINT, { credentials: 'same-origin', cache: 'no-store' })
-            if (!response.ok) throw new Error(await failureText(response))
-            const blob = await response.blob()
-            if (blob.size === 0) throw new Error('empty image')
+          return accepted
+        }
 
-            store.set({ phase: 'committing' })
-            const file = new File([blob], `screenshot-${fileStamp()}.png`, { type: 'image/png' })
-            const before = consumer.count()
-            let card = consumer.card() ?? document.querySelector(COMPOSER_CARD)
-            const beforeTiles = tileCount(card)
-            let accepted = false
-            let waited = 0
-            // The composer refuses files while a reply streams, so keep the image
-            // and retry until a thumbnail appears, instead of throwing the shot
-            // away or pasting it twice. Attachment ids lag the visual draft, so a
-            // rendered thumbnail is the only reliable admission signal.
-            while (!accepted && waited < PASTE_HOLD_MS) {
-              pasteInto(card, file)
-              accepted = await waitFor(
-                () => consumer.count() > before || tileCount(card) > beforeTiles,
-                PASTE_RETRY_MS,
-              )
-              if (accepted) break
-              waited += PASTE_RETRY_MS
-              card = consumer.card() ?? document.querySelector(COMPOSER_CARD)
-              store.set({ notice: t('state.waiting'), phase: 'committing' })
-            }
+        /** Insert the pending image into the composer, then show the action card. */
+        const commit = async (consumer) => {
+          const file = pendingFile
+          if (file === null) return
+          store.set({ phase: 'committing', notice: null })
+          try {
+            const accepted = await pasteFile(consumer, file)
             if (!accepted) {
               const message = t('error.paste')
               dismiss()
               notice(message)
               return
             }
-            thumbUrl = URL.createObjectURL(blob)
-            store.set({ phase: 'attached', thumb: { url: thumbUrl }, notice: null })
+            pendingFile = null
+            store.set({ phase: 'attached', thumb: thumbUrl === null ? null : { url: thumbUrl }, notice: null })
             if (dismissTimer !== null) clearTimeout(dismissTimer)
             dismissTimer = setTimeout(() => { dismissTimer = null; dismiss() }, DISMISS_MS)
+          } catch (error) {
+            const message = t('error.paste')
+            dismiss()
+            notice(message)
+          }
+        }
+
+        /** Ask the Host for one screen snip and hold the result for confirmation. */
+        const capture = async (consumer) => {
+          clearTimers()
+          releaseThumb()
+          pendingFile = null
+          target = consumer
+          store.set({ phase: 'snip', thumb: null, notice: null, settingsOpen: false })
+          const current = settings.get()
+          try {
+            const query = new URLSearchParams({ hide: current.autoHide ? '1' : '0' })
+            const response = await fetch(`${ENDPOINT}?${query.toString()}`, { credentials: 'same-origin', cache: 'no-store' })
+            if (!response.ok) throw new Error(await failureText(response))
+            const blob = await response.blob()
+            if (blob.size === 0) throw new Error('empty image')
+            pendingFile = new File([blob], `screenshot-${fileStamp()}.png`, { type: 'image/png' })
+            thumbUrl = URL.createObjectURL(blob)
+            if (settings.get().confirm) {
+              store.set({ phase: 'preview', thumb: { url: thumbUrl }, notice: null })
+              return
+            }
+            await commit(consumer)
           } catch (error) {
             const detail = messageOf(error)
             dismiss()
             notice(/cancel/i.test(detail) ? t('state.cancelled') : t('error.capture', { message: detail }))
-          } finally {
-            generating = false
           }
+        }
+
+        const start = (element) => {
+          const state = store.get()
+          if (state.phase === 'snip' || state.phase === 'preview' || state.phase === 'committing') return
+          const consumer = pick(element)
+          if (consumer === null) {
+            notice(t('error.noComposer'))
+            return
+          }
+          void capture(consumer)
+        }
+
+        const confirmPreview = () => {
+          if (store.get().phase !== 'preview' || target === null || pendingFile === null) return
+          clearTimers()
+          void commit(target)
+        }
+
+        const cancelPreview = () => {
+          if (store.get().phase !== 'preview') return
+          const message = t('state.cancelled')
+          dismiss()
+          notice(message)
+        }
+
+        const retake = () => {
+          if (store.get().phase !== 'preview' || target === null) return
+          void capture(target)
         }
 
         /** Ask the model for something about the image that is already attached. */
@@ -417,6 +573,30 @@ window.__ModuleLoader__.load({
                 : []
               const row = Array.isArray(rows) ? rows.find((entry) => entry !== null && entry.id === COMMAND_ID) : undefined
               keycaps.set(row !== undefined && Array.isArray(row.keys) ? row.keys : [])
+              if (row !== undefined) {
+                let configReady = true
+                try {
+                  const config = shortcuts.config
+                  const snapshot = config !== null && typeof config === 'object' && typeof config.getSnapshot === 'function'
+                    ? config.getSnapshot()
+                    : null
+                  if (snapshot !== null && typeof snapshot === 'object' && snapshot.status !== 'ready') configReady = false
+                } catch (error) {
+                  configReady = false
+                }
+                const usable = configReady
+                  && (row.issue === null || row.issue === undefined)
+                  && (!Array.isArray(row.conflicts) || row.conflicts.length === 0)
+                hotkeyBinding = usable && row.binding !== null && typeof row.binding === 'object'
+                  ? {
+                      code: row.binding.code,
+                      ...(row.binding.secondCode === undefined ? {} : { secondCode: row.binding.secondCode }),
+                      modifiers: Array.isArray(row.binding.modifiers) ? [...row.binding.modifiers] : [],
+                    }
+                  : null
+                hotkeyBindingKnown = true
+                syncHotkeyBinding()
+              }
             } catch (error) {
               keycaps.set([])
             }
@@ -461,6 +641,56 @@ window.__ModuleLoader__.load({
           }, 'dsh-shot: capture shortcut')
         }
 
+        // ------------------------------------------------ global hotkey events
+        ctx.effect(() => {
+          const controller = new AbortController()
+          let stopped = false
+          const pause = (ms) => new Promise((resolve) => {
+            let timer = null
+            const done = () => {
+              if (timer !== null) clearTimeout(timer)
+              controller.signal.removeEventListener('abort', done)
+              resolve()
+            }
+            timer = setTimeout(done, ms)
+            controller.signal.addEventListener('abort', done, { once: true })
+          })
+          const loop = async () => {
+            let since = 0
+            while (!stopped) {
+              try {
+                const response = await fetch(`${EVENTS_ENDPOINT}?since=${since}`, {
+                  credentials: 'same-origin',
+                  cache: 'no-store',
+                  signal: controller.signal,
+                })
+                if (!response.ok) {
+                  await pause(1500)
+                  continue
+                }
+                const data = await response.json()
+                if (data === null || typeof data !== 'object') {
+                  await pause(500)
+                  continue
+                }
+                if (typeof data.seq === 'number' && Number.isFinite(data.seq)) since = Math.max(since, data.seq)
+                receiveHotkeyStatus(data.hotkey)
+                syncHotkeyBinding()
+                const list = Array.isArray(data.events) ? data.events : []
+                if (list.some((event) => event !== null && event.type === 'hotkey')) start(null)
+              } catch (error) {
+                if (stopped || controller.signal.aborted) break
+                await pause(1500)
+              }
+            }
+          }
+          void loop()
+          return () => {
+            stopped = true
+            controller.abort()
+          }
+        }, 'dsh-shot: hotkey events')
+
         // --------------------------------------------------------------- views
         function TriggerView(props) {
           const attachments = props.useInput((state) => state.attachmentIds.length)
@@ -486,33 +716,53 @@ window.__ModuleLoader__.load({
 
           useEffect(() => register(consumer), [consumer])
 
-          const busy = state.phase !== 'idle'
+          const busy = state.phase === 'snip' || state.phase === 'preview' || state.phase === 'committing'
           const title = keys.length === 0 ? label : `${label} (${String(keys.join(''))})`
 
-          return h('button', {
-            ref: button,
-            type: 'button',
-            className: 'dsh-shot__trigger',
-            title,
-            'aria-label': title,
-            disabled: busy,
-            onMouseDown: (event) => { event.preventDefault() },
-            onClick: () => { start(button.current) },
-          },
-            h(CameraIcon, null),
-            h('span', { className: 'dsh-shot__trigger-label' }, label))
+          return h('span', { className: 'dsh-shot__cluster' },
+            h('button', {
+              ref: button,
+              type: 'button',
+              className: 'dsh-shot__trigger',
+              title,
+              'aria-label': title,
+              disabled: busy,
+              onMouseDown: (event) => { event.preventDefault() },
+              onClick: () => { start(button.current) },
+            },
+              h(CameraIcon, null),
+              h('span', { className: 'dsh-shot__trigger-label' }, label)),
+            h('button', {
+              type: 'button',
+              className: 'dsh-shot__gear',
+              title: t('settings.open'),
+              'aria-label': t('settings.open'),
+              'aria-expanded': state.settingsOpen ? 'true' : 'false',
+              disabled: busy,
+              onMouseDown: (event) => { event.preventDefault() },
+              onClick: () => {
+                store.set({ settingsOpen: !store.get().settingsOpen, notice: null })
+              },
+            }, h(SettingsIcon)))
         }
 
         function OverlayView() {
           const state = useStore(store)
+          const options = useStore(settings)
+          const hotkey = useStore(hotkeyStatus)
           const [anchor, setAnchor] = useState(null)
           const parts = []
           const attached = state.phase === 'attached' && state.thumb !== null
+          const previewing = state.phase === 'preview' && state.thumb !== null
+          const floating = attached || previewing || state.settingsOpen
+          const floatingStyle = anchor === null
+            ? undefined
+            : { left: `${anchor.centre}px`, bottom: `${anchor.gap}px` }
 
-          // The card floats above the composer, so it has to follow the composer
-          // when the window resizes or the input row grows an attachment row.
+          // The cards float above the composer, so they have to follow the
+          // composer when the window resizes or the input row grows.
           useEffect(() => {
-            if (!attached) {
+            if (!floating) {
               setAnchor(null)
               return () => {}
             }
@@ -536,7 +786,15 @@ window.__ModuleLoader__.load({
               window.removeEventListener('resize', measure)
               if (observer !== null) observer.disconnect()
             }
-          }, [attached])
+          }, [floating])
+
+          if (state.settingsOpen) {
+            parts.push(h('div', {
+              key: 'scrim',
+              className: 'dsh-shot__scrim',
+              onClick: () => { store.set({ settingsOpen: false }) },
+            }))
+          }
 
           if (state.phase === 'snip' || state.phase === 'committing') {
             parts.push(h('div', { key: 'pill', className: 'dsh-shot__pill' },
@@ -544,13 +802,71 @@ window.__ModuleLoader__.load({
               h('span', null, state.phase === 'snip' ? t('state.snip') : t('state.waiting'))))
           }
 
+          if (state.settingsOpen) {
+            const hotkeyLine = hotkey.supported
+              ? hotkey.active
+                ? t('settings.globalHotkeyActive')
+                : hotkey.error === null
+                  ? null
+                  : t('settings.globalHotkeyFailed', { message: hotkey.error })
+              : null
+            parts.push(h('div', {
+              key: 'settings',
+              className: 'dsh-shot__settings',
+              style: floatingStyle,
+              role: 'dialog',
+              'aria-label': t('settings.title'),
+            },
+              h('div', { className: 'dsh-shot__settings-head' },
+                h('span', { className: 'dsh-shot__card-title' }, t('settings.title')),
+                h('button', {
+                  type: 'button',
+                  className: 'dsh-shot__close',
+                  title: t('action.close'),
+                  'aria-label': t('action.close'),
+                  onClick: () => { store.set({ settingsOpen: false }) },
+                }, '×')),
+              h('label', { className: 'dsh-shot__option' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: options.autoHide,
+                  onChange: (event) => { saveSetting('autoHide', event.target.checked) },
+                }),
+                h('span', null, t('settings.autoHide'))),
+              h('label', { className: 'dsh-shot__option' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: options.confirm,
+                  onChange: (event) => { saveSetting('confirm', event.target.checked) },
+                }),
+                h('span', null, t('settings.confirm'))),
+              hotkeyLine === null
+                ? null
+                : h('span', {
+                    className: `dsh-shot__status${hotkey.supported && !hotkey.active && hotkey.error !== null ? ' dsh-shot__status--error' : ''}`,
+                  }, hotkeyLine)))
+          }
+
+          if (previewing) {
+            parts.push(h('div', {
+              key: 'preview',
+              className: 'dsh-shot__preview',
+              style: floatingStyle,
+            },
+              h('img', { className: 'dsh-shot__preview-img', src: state.thumb.url, alt: '' }),
+              h('div', { className: 'dsh-shot__preview-body' },
+                h('span', { className: 'dsh-shot__card-title' }, t('preview.title')),
+                h('div', { className: 'dsh-shot__card-actions' },
+                  h('button', { type: 'button', className: 'dsh-shot__chip', onClick: confirmPreview }, t('preview.confirm')),
+                  h('button', { type: 'button', className: 'dsh-shot__chip', onClick: retake }, t('preview.retake')),
+                  h('button', { type: 'button', className: 'dsh-shot__chip', onClick: cancelPreview }, t('preview.cancel'))))))
+          }
+
           if (attached) {
             parts.push(h('div', {
               key: 'card',
               className: 'dsh-shot__card',
-              style: anchor === null
-                ? undefined
-                : { left: `${anchor.centre}px`, bottom: `${anchor.gap}px` },
+              style: floatingStyle,
             },
               h('img', { className: 'dsh-shot__thumb', src: state.thumb.url, alt: '' }),
               h('div', { className: 'dsh-shot__card-body' },
@@ -608,6 +924,7 @@ window.__ModuleLoader__.load({
           consumers.clear()
           preferred = null
           target = null
+          pendingFile = null
         }, 'dsh-shot: teardown')
 
       },
